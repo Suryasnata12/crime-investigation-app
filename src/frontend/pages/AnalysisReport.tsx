@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import Spinner from '../components/Spinner';
+import parseEvidenceIds from '../utils/evidence';
 
 interface Report {
   id: number;
@@ -189,17 +190,19 @@ const AnalysisReport: React.FC = () => {
               <p className="text-muted">
                 Evidence items referenced in this report:
               </p>
-              <ul className="list-group">
-                <li className="list-group-item">
-                  <Link to="/evidence/1">Fingerprint Sample #2459</Link>
-                </li>
-                <li className="list-group-item">
-                  <Link to="/evidence/2">Security Camera Footage</Link>
-                </li>
-                <li className="list-group-item">
-                  <Link to="/evidence/3">Tool Marks on Vault Door</Link>
-                </li>
-              </ul>
+                  <ul className="list-group">
+                    {(() => {
+                      // Try to parse evidence IDs from the report (supports legacy CSV or arrays)
+                      const raw = (report as any).supporting_evidence_ids || '1,2,3';
+                      const ids = parseEvidenceIds(raw);
+                      if (!ids.length) return <li className="list-group-item">No evidence linked</li>;
+                      return ids.map((id) => (
+                        <li key={id} className="list-group-item">
+                          <Link to={`/evidence/${id}`}>Evidence #{id}</Link>
+                        </li>
+                      ));
+                    })()}
+                  </ul>
             </div>
           </div>
         </div>
