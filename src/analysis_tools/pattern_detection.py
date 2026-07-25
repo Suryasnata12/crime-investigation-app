@@ -101,7 +101,7 @@ def detect_temporal_patterns(evidence_data, min_confidence):
                         interval_desc = f"{avg_interval / 24:.1f} days"
                     
                     # Create pattern object
-                    evidence_ids = ",".join([str(e['id']) for e in dated_evidence])
+                    evidence_ids = [e['id'] for e in dated_evidence]
                     
                     pattern = {
                         'pattern_name': f"Regular time interval pattern ({interval_desc})",
@@ -132,7 +132,7 @@ def detect_temporal_patterns(evidence_data, min_confidence):
             
             # Identify evidence in this pattern
             pattern_evidence = [e for e in dated_evidence if e['date'].hour == most_common_hour]
-            evidence_ids = ",".join([str(e['id']) for e in pattern_evidence])
+            evidence_ids = [e['id'] for e in pattern_evidence]
             
             pattern = {
                 'pattern_name': f"Time of day pattern ({hour_str})",
@@ -187,7 +187,7 @@ def detect_spatial_patterns(evidence_data, min_confidence):
             if confidence >= min_confidence:
                 # Identify evidence at this location
                 location_evidence = [e for e in located_evidence if e['location'] == location]
-                evidence_ids = ",".join([str(e['id']) for e in location_evidence])
+                evidence_ids = [e['id'] for e in location_evidence]
                 
                 # Check if all items are of the same type
                 types = Counter([e['type'] for e in location_evidence])
@@ -268,7 +268,7 @@ def detect_type_patterns(evidence_data, min_confidence):
             if confidence >= min_confidence:
                 # Identify evidence of this type
                 type_evidence = [e for e in typed_evidence if e['type'] == evidence_type]
-                evidence_ids = ",".join([str(e['id']) for e in type_evidence])
+                evidence_ids = [e['id'] for e in type_evidence]
                 
                 pattern = {
                     'pattern_name': f"Predominant {evidence_type} evidence",
@@ -342,7 +342,7 @@ def detect_type_patterns(evidence_data, min_confidence):
                                         if pos + i < len(dated_evidence):
                                             pattern_evidence_ids.append(dated_evidence[pos + i]['id'])
                                 
-                                evidence_ids = ",".join(map(str, pattern_evidence_ids))
+                                evidence_ids = pattern_evidence_ids
                                 
                                 pattern = {
                                     'pattern_name': f"Repeating evidence sequence: {' → '.join(subseq)}",
@@ -414,7 +414,7 @@ def detect_content_patterns(evidence_data, min_confidence):
             if confidence >= min_confidence:
                 # Get evidence IDs containing this term
                 term_evidence_ids = [eid for eid, terms in evidence_terms.items() if term in terms]
-                evidence_ids = ",".join(map(str, term_evidence_ids))
+                evidence_ids = term_evidence_ids
                 
                 # Check what types of evidence contain this term
                 term_evidence_types = [e['type'] for e in described_evidence if e['id'] in term_evidence_ids and e.get('type')]

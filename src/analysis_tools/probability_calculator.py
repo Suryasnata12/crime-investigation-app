@@ -35,9 +35,9 @@ def calculate_suspect_probabilities(suspect_data, prior_prob=0.5):
         conflicting_links = [link for link in evidence_links 
                              if link.get('match_status') in ['no_match', 'inconclusive']]
         
-        # Extract evidence IDs
-        supporting_evidence_ids = [str(link['evidence_id']) for link in supporting_links]
-        conflicting_evidence_ids = [str(link['evidence_id']) for link in conflicting_links]
+        # Extract evidence IDs as lists
+        supporting_evidence_ids = [int(link['evidence_id']) for link in supporting_links]
+        conflicting_evidence_ids = [int(link['evidence_id']) for link in conflicting_links]
         
         # Identify key factors for probability
         factors = identify_key_factors(evidence_links, probability)
@@ -54,8 +54,8 @@ def calculate_suspect_probabilities(suspect_data, prior_prob=0.5):
             'confidence_interval': confidence_interval,
             'assessment_method': 'Bayesian evidence analysis',
             'factors_considered': factors,
-            'supporting_evidence_ids': ','.join(supporting_evidence_ids),
-            'conflicting_evidence_ids': ','.join(conflicting_evidence_ids),
+            'supporting_evidence_ids': supporting_evidence_ids,
+            'conflicting_evidence_ids': conflicting_evidence_ids,
             'evidence_count': len(evidence_links),
             'supporting_count': len(supporting_links),
             'conflicting_count': len(conflicting_links)
