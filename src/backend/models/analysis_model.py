@@ -65,8 +65,6 @@ AnalysisReport.supporting_evidence = db.relationship(
     lazy='dynamic'
 )
     
-    def __repr__(self):
-        return f'<AnalysisReport {self.id}: {self.title}>'
 
 class PatternAnalysis(db.Model):
     __tablename__ = 'pattern_analyses'
@@ -99,8 +97,6 @@ PatternAnalysis.evidences = db.relationship(
     lazy='dynamic'
 )
     
-    def __repr__(self):
-        return f'<PatternAnalysis {self.id}: {self.pattern_name}>'
 
 class EvidenceCorrelation(db.Model):
     __tablename__ = 'evidence_correlations'
@@ -173,5 +169,3 @@ ProbabilityAssessment.conflicting_evidence = db.relationship(
     lazy='dynamic'
 )
     
-    def __repr__(self):
-        return f'<ProbabilityAssessment {self.id} for Suspect {self.suspect_id}>'
