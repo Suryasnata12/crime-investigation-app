@@ -3,7 +3,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime
 from src.database.db_init import db
 from src.backend.models.user_model import User, Role, UserActivity
-from src.backend.utils.auth import token_required, generate_token, has_permission
+from src.backend.utils.auth import token_required, generate_token, generate_refresh_token, revoke_refresh_token, validate_refresh_token, has_permission
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -24,8 +24,9 @@ def login():
         return jsonify({'message': 'Account is inactive'}), 401
         
     if user.check_password(auth.get('password')):
-        # Create authentication token
-        token = generate_token(user, expiration_minutes=480, fresh_login=True)
+        # Create authentication tokens
+        access_token = generate_token(user, expiration_minutes=60, fresh_login=True)
+        refresh_token = generate_refresh_token(user, days_valid=14)
         
         # Record login activity
         activity = UserActivity(
@@ -43,7 +44,8 @@ def login():
         db.session.commit()
         
         return jsonify({
-            'token': token,
+            'access_token': access_token,
+            'refresh_token': refresh_token,
             'user': {
                 'id': user.id,
                 'username': user.username,
@@ -54,6 +56,31 @@ def login():
         }), 200
         
     return jsonify({'message': 'Invalid credentials'}), 401
+
+
+@auth_bp.route('/refresh', methods=['POST'])
+def refresh():
+    """Exchange a refresh token for a new access token and rotate refresh token."""
+    data = request.get_json() or {}
+    token_value = data.get('refresh_token')
+    if not token_value:
+        return jsonify({'message': 'Refresh token required'}), 400
+
+    user = validate_refresh_token(token_value)
+    if not user:
+        return jsonify({'message': 'Invalid or expired refresh token'}), 401
+
+    # Revoke the used refresh token and issue a new one (rotation)
+    revoke_refresh_token(token_value)
+    new_refresh = generate_refresh_token(user, days_valid=14)
+
+    # Issue new access token
+    access_token = generate_token(user, expiration_minutes=60, fresh_login=False)
+
+    return jsonify({
+        'access_token': access_token,
+        'refresh_token': new_refresh
+    }), 200
 
 @auth_bp.route('/register', methods=['POST'])
 @token_required
@@ -117,6 +144,46 @@ def register(current_user):
         'message': 'User created successfully',
         'user_id': new_user.id
     }), 201
+
+
+@auth_bp.route('/register_public', methods=['POST'])
+def register_public():
+    """Public user registration - creates a Viewer account by default"""
+    data = request.json or {}
+    required_fields = ['username', 'password', 'email', 'first_name']
+    if not all(k in data for k in required_fields):
+        return jsonify({'message': 'Missing required fields', 'required': required_fields}), 400
+
+    # Prevent creating admin or elevated accounts via public endpoint
+    if User.query.filter_by(username=data['username']).first():
+        return jsonify({'message': 'Username already exists'}), 409
+
+    if User.query.filter_by(email=data['email']).first():
+        return jsonify({'message': 'Email already exists'}), 409
+
+    # Ensure viewer role exists
+    from src.backend.models.user_model import Role
+    viewer_role = Role.query.filter_by(name='Viewer').first()
+    if not viewer_role:
+        viewer_role = Role(name='Viewer', description='Read-only access')
+        db.session.add(viewer_role)
+        db.session.commit()
+
+    new_user = User(
+        username=data['username'],
+        email=data['email'],
+        first_name=data.get('first_name'),
+        last_name=data.get('last_name', ''),
+        role_id=viewer_role.id,
+        created_at=datetime.utcnow(),
+        is_active=True
+    )
+    new_user.set_password(data['password'])
+
+    db.session.add(new_user)
+    db.session.commit()
+
+    return jsonify({'message': 'Account created successfully', 'user_id': new_user.id}), 201
 
 @auth_bp.route('/profile', methods=['GET'])
 @token_required

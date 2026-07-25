@@ -1,8 +1,10 @@
 from functools import wraps
 from flask import request, jsonify, current_app
 import jwt
+import uuid
 from datetime import datetime, timedelta
-from src.backend.models.user_model import User, UserActivity
+from src.backend.models.user_model import User, UserActivity, RefreshToken
+from src.database.db_init import db
 
 def token_required(f):
     @wraps(f)
@@ -82,7 +84,6 @@ def has_permission(user, permission_code):
 
 def generate_token(user, expiration_minutes=60, fresh_login=False):
     """Generate a JWT token for authentication"""
-    
     # Create token payload
     payload = {
         'user_id': user.id,
@@ -90,15 +91,54 @@ def generate_token(user, expiration_minutes=60, fresh_login=False):
         'iat': datetime.utcnow(),
         'fresh_login': fresh_login
     }
-    
-    # Create token
+
     token = jwt.encode(
         payload,
         current_app.config['JWT_SECRET_KEY'],
         algorithm='HS256'
     )
-    
+
+    # PyJWT returns bytes in some versions
+    if isinstance(token, bytes):
+        token = token.decode('utf-8')
+
     return token
+
+
+def generate_refresh_token(user, days_valid=7):
+    """Generate an opaque refresh token and persist it."""
+    token_value = str(uuid.uuid4())
+    expires_at = datetime.utcnow() + timedelta(days=days_valid)
+
+    refresh = RefreshToken(
+        user_id=user.id,
+        token=token_value,
+        expires_at=expires_at,
+        revoked=False
+    )
+
+    db.session.add(refresh)
+    db.session.commit()
+
+    return token_value
+
+
+def revoke_refresh_token(token_value):
+    rt = RefreshToken.query.filter_by(token=token_value).first()
+    if not rt:
+        return False
+    rt.revoked = True
+    db.session.commit()
+    return True
+
+
+def validate_refresh_token(token_value):
+    rt = RefreshToken.query.filter_by(token=token_value, revoked=False).first()
+    if not rt:
+        return None
+    if rt.expires_at < datetime.utcnow():
+        return None
+    return rt.user
 
 def log_user_activity(user_id, activity_type, description=None, ip_address=None):
     """Log user activity for audit purposes"""

@@ -35,15 +35,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Check if user is already authenticated
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (token) {
+    const access = localStorage.getItem('access_token');
+    if (access) {
       checkAuth();
     }
   }, []);
 
   // Configure axios with auth token
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = localStorage.getItem('access_token');
     if (token) {
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
     } else {
@@ -53,56 +53,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (username: string, password: string) => {
     try {
-      // For development/demo, if username and password match admin credentials, simulate login
-      if (username === 'admin' && password === 'admin123') {
-        // Create a simulated user and token
-        const token = 'demo_token_' + Math.random().toString(36).substring(2);
-        const demoUser = {
-          id: 1,
-          username: 'admin',
-          full_name: 'System Administrator',
-          role: 'Administrator',
-          department: 'IT Security'
-        };
-        
-        localStorage.setItem('token', token);
-        axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-        
-        setUser(demoUser);
-        setIsAuthenticated(true);
-        navigate('/');
-        return;
-      }
-      
-      // Check if there's a registered user with this username
-      const storedUserData = localStorage.getItem(`user_${username}`);
-      if (storedUserData) {
-        const userData = JSON.parse(storedUserData);
-        
-        // Check if password matches
-        if (userData.password === password) {
-          const token = 'demo_token_' + Math.random().toString(36).substring(2);
-          localStorage.setItem('token', token);
-          localStorage.setItem('current_user', username); // Store current username for profile retrieval
-          axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-          
-          console.log('User login successful. Role:', userData.user.role);
-          
-          setUser(userData.user);
-          setIsAuthenticated(true);
-          navigate('/');
-          return;
-        }
-      }
-      
-      // If not using demo credentials or registered user, try the actual API
+      // Use the backend API for authentication (no local demo fallbacks)
       const response = await axios.post('/api/auth/login', { username, password });
-      const { token, user } = response.data;
-      
-      localStorage.setItem('token', token);
-      localStorage.setItem('current_user', username); // Store current username for profile retrieval
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      
+      const { access_token, refresh_token, user } = response.data;
+
+      localStorage.setItem('access_token', access_token);
+      if (refresh_token) localStorage.setItem('refresh_token', refresh_token);
+      localStorage.setItem('current_user', username);
+      axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
+
       setUser(user);
       setIsAuthenticated(true);
       navigate('/');
@@ -114,34 +73,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const register = async (username: string, password: string, email: string, fullName: string) => {
     try {
-      // For development/demo, simulate registration
-      
-      // In a real app, this would call the API to create a new user
-      // For demo, create a basic user with Viewer role - all new users start with limited permissions
-      // Only System Administrators can promote users to higher privilege roles like Investigator or Analyst
-      const newUser: User = {
-        id: Math.floor(Math.random() * 1000) + 2, // Random ID (avoid ID 1 which is for admin)
+      // Call backend public registration endpoint
+      const [first_name, ...rest] = fullName.split(' ');
+      const last_name = rest.join(' ');
+      await axios.post('/api/auth/register_public', {
         username,
-        full_name: fullName,
-        role: 'Viewer', // Default role with limited view-only permissions
-        department: 'Pending Assignment',
+        password,
         email,
-        last_login: new Date().toISOString()
-      };
-      
-      // Save the user data to localStorage for the demo
-      localStorage.setItem(`user_${username}`, JSON.stringify({
-        user: newUser,
-        password // In a real app, this would be hashed on the server
-      }));
-      
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 800));
-      
-      console.log('User registered successfully:', newUser);
-      
-      // Don't automatically log in - let the user go to the login page
-      // The navigation is now handled in the Signup component
+        first_name,
+        last_name
+      });
+
+      console.log('User registered successfully (backend)');
     } catch (error) {
       console.error('Registration failed:', error);
       throw error;
@@ -158,70 +101,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const checkAuth = async (): Promise<boolean> => {
-    const token = localStorage.getItem('token');
-    if (!token) {
+    const access = localStorage.getItem('access_token');
+    const refresh = localStorage.getItem('refresh_token');
+    if (!access && !refresh) {
       setIsAuthenticated(false);
       setUser(null);
       return false;
     }
-
-    // If it's a demo token, set up demo authentication
-    if (token.startsWith('demo_token_')) {
-      // Check if we have a current_user stored
-      const currentUsername = localStorage.getItem('current_user');
-      
-      if (currentUsername === 'admin') {
-        const demoUser = {
-          id: 1,
-          username: 'admin',
-          full_name: 'System Administrator',
-          role: 'Administrator',
-          department: 'IT Security'
-        };
-        
-        setUser(demoUser);
-        setIsAuthenticated(true);
-        return true;
-      } else if (currentUsername) {
-        // Try to load the user data for a registered user
-        const storedUserData = localStorage.getItem(`user_${currentUsername}`);
-        if (storedUserData) {
-          try {
-            const userData = JSON.parse(storedUserData);
-            console.log('Loaded user data for', currentUsername, '- Role:', userData.user.role);
-            setUser(userData.user);
-            setIsAuthenticated(true);
-            return true;
-          } catch (err) {
-            console.error('Error parsing user data:', err);
-            // Fall through to admin fallback
-          }
-        }
-      }
-      
-      // Fallback to admin if we can't find the user
-      const demoUser = {
-        id: 1,
-        username: 'admin',
-        full_name: 'System Administrator',
-        role: 'Administrator',
-        department: 'IT Security'
-      };
-      
-      setUser(demoUser);
-      setIsAuthenticated(true);
-      return true;
-    }
-
+    // Try verify access token by fetching profile
     try {
-      // Only try API verification if this isn't a demo token
       const response = await axios.get('/api/auth/profile');
       setUser(response.data);
       setIsAuthenticated(true);
       return true;
     } catch (error) {
+      // If access token invalid/expired, try refresh token
+      if (refresh) {
+        try {
+          const r = await axios.post('/api/auth/refresh', { refresh_token: refresh });
+          const { access_token: newAccess, refresh_token: newRefresh } = r.data;
+          if (newAccess) {
+            localStorage.setItem('access_token', newAccess);
+            if (newRefresh) localStorage.setItem('refresh_token', newRefresh);
+            axios.defaults.headers.common['Authorization'] = `Bearer ${newAccess}`;
+            const profile = await axios.get('/api/auth/profile');
+            setUser(profile.data);
+            setIsAuthenticated(true);
+            return true;
+          }
+        } catch (refreshErr) {
+          console.error('Token refresh failed:', refreshErr);
+        }
+      }
+
       console.error('Auth verification failed:', error);
-      localStorage.removeItem('token');
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
       localStorage.removeItem('current_user');
       setUser(null);
       setIsAuthenticated(false);

@@ -25,7 +25,10 @@ CORS(app)
 # Configure database
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URI', 'sqlite:///evidence_analysis.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'development-secret-key')
+jwt_key = os.getenv('JWT_SECRET_KEY')
+if not jwt_key:
+    raise RuntimeError('JWT_SECRET_KEY environment variable is required and not set')
+app.config['JWT_SECRET_KEY'] = jwt_key
 
 # Initialize database
 init_db(app)
