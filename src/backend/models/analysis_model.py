@@ -47,6 +47,8 @@ class AnalysisReport(db.Model):
     analyst = db.relationship('User', foreign_keys=[analyst_id], backref='reports_authored')
     reviewer = db.relationship('User', foreign_keys=[reviewer_id], backref='reports_reviewed')
 
+    def __repr__(self):
+        return f'<AnalysisReport {self.id}: {self.title}>'
 
 # Association table: analysis_report <-> evidence (many-to-many)
 report_evidence_association = db.Table(
@@ -82,7 +84,6 @@ class PatternAnalysis(db.Model):
     
     report = db.relationship('AnalysisReport', backref='identified_patterns')
     creator = db.relationship('User', backref='pattern_analyses')
-
 
 # Association table: pattern_analysis <-> evidence
 pattern_evidence_association = db.Table(
