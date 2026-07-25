@@ -62,6 +62,13 @@ After starting both the backend and frontend servers, navigate to `http://localh
 - `/src/database/`: Database models and migration scripts
 - `/src/analysis_tools/`: Evidence analysis algorithms and utilities
 
+## API / Data Format Changes
+
+- Analysis outputs now prefer arrays for evidence ID fields instead of comma-separated strings. Fields such as `evidence_ids`, `supporting_evidence_ids`, and `conflicting_evidence_ids` are returned as arrays of integers in analysis endpoints and tools.
+- The legacy comma-separated string columns remain available in the database as deprecated fields for compatibility, but new code should use the relationship-backed lists and arrays.
+
+When integrating with the frontend or external systems, expect `pattern.evidence_ids` and `probability_assessment.supporting_evidence` / `conflicting_evidence` to be arrays. If you consume older CSV strings, convert them using simple split-and-parse logic.
+
 ## Contributing
 
 Please read CONTRIBUTING.md for details on our code of conduct and the process for submitting pull requests.
