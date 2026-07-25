@@ -93,6 +93,13 @@ def get_report(current_user, report_id):
         'recommendations': report.recommendations,
         'overall_confidence': report.overall_confidence.value if report.overall_confidence else None,
         'supporting_evidence_ids': report.supporting_evidence_ids,
+        'supporting_evidence': [
+            {
+                'id': e.id,
+                'evidence_number': e.evidence_number,
+                'description': e.description
+            } for e in report.supporting_evidence
+        ],
         'report_file': report.report_file,
         'is_final': report.is_final,
         'reviewer_id': report.reviewer_id,
@@ -112,7 +119,7 @@ def get_report(current_user, report_id):
             'description': pattern.description,
             'detection_method': pattern.detection_method,
             'confidence_score': pattern.confidence_score,
-            'evidence_ids': pattern.evidence_ids,
+            'evidence_ids': [e.id for e in pattern.evidences],
             'visual_representation': pattern.visual_representation,
             'created_at': pattern.created_at.isoformat() if pattern.created_at else None
         })
@@ -148,7 +155,13 @@ def get_report(current_user, report_id):
             'assessment_method': assessment.assessment_method,
             'factors_considered': assessment.factors_considered,
             'supporting_evidence_ids': assessment.supporting_evidence_ids,
-            'conflicting_evidence_ids': assessment.conflicting_evidence_ids
+            'conflicting_evidence_ids': assessment.conflicting_evidence_ids,
+            'supporting_evidence': [
+                {'id': e.id, 'evidence_number': e.evidence_number} for e in assessment.supporting_evidence
+            ],
+            'conflicting_evidence': [
+                {'id': e.id, 'evidence_number': e.evidence_number} for e in assessment.conflicting_evidence
+            ]
         })
     
     return jsonify(report_detail), 200
@@ -188,6 +201,21 @@ def create_report(current_user):
     # Save to database
     db.session.add(new_report)
     db.session.commit()
+    # Populate supporting evidence relationship if provided (accept list or CSV)
+    seids = data.get('supporting_evidence_ids')
+    if seids:
+        ids = []
+        if isinstance(seids, list):
+            ids = seids
+        elif isinstance(seids, str):
+            ids = [s.strip() for s in seids.split(',') if s.strip()]
+
+        for eid in ids:
+            ev = Evidence.query.get(int(eid)) if eid else None
+            if ev:
+                new_report.supporting_evidence.append(ev)
+
+        db.session.commit()
     
     return jsonify({
         'message': 'Analysis report created successfully',
@@ -232,6 +260,18 @@ def update_report(current_user, report_id):
         report.overall_confidence = ConfidenceLevel(data['overall_confidence']) if data['overall_confidence'] else None
     if 'supporting_evidence_ids' in data:
         report.supporting_evidence_ids = data['supporting_evidence_ids']
+        # update relationship
+        report.supporting_evidence.clear()
+        seids = data['supporting_evidence_ids']
+        ids = []
+        if isinstance(seids, list):
+            ids = seids
+        elif isinstance(seids, str):
+            ids = [s.strip() for s in seids.split(',') if s.strip()]
+        for eid in ids:
+            ev = Evidence.query.get(int(eid)) if eid else None
+            if ev:
+                report.supporting_evidence.append(ev)
     if 'report_file' in data:
         report.report_file = data['report_file']
     if 'is_final' in data and has_permission(current_user, 'analysis:finalize'):
@@ -308,6 +348,19 @@ def add_pattern(current_user, report_id):
     # Save to database
     db.session.add(pattern)
     db.session.commit()
+    # Link evidence via relationship if provided
+    peids = data.get('evidence_ids')
+    if peids:
+        ids = []
+        if isinstance(peids, list):
+            ids = peids
+        elif isinstance(peids, str):
+            ids = [s.strip() for s in peids.split(',') if s.strip()]
+        for eid in ids:
+            ev = Evidence.query.get(int(eid)) if eid else None
+            if ev:
+                pattern.evidences.append(ev)
+        db.session.commit()
     
     return jsonify({
         'message': 'Pattern added successfully',
@@ -406,6 +459,32 @@ def add_probability(current_user, report_id):
     
     # Save to database
     db.session.add(assessment)
+    db.session.commit()
+    # Link supporting/conflicting evidence via relationships if provided
+    s_eids = data.get('supporting_evidence_ids')
+    if s_eids:
+        ids = []
+        if isinstance(s_eids, list):
+            ids = s_eids
+        elif isinstance(s_eids, str):
+            ids = [s.strip() for s in s_eids.split(',') if s.strip()]
+        for eid in ids:
+            ev = Evidence.query.get(int(eid)) if eid else None
+            if ev:
+                assessment.supporting_evidence.append(ev)
+
+    c_eids = data.get('conflicting_evidence_ids')
+    if c_eids:
+        ids = []
+        if isinstance(c_eids, list):
+            ids = c_eids
+        elif isinstance(c_eids, str):
+            ids = [s.strip() for s in c_eids.split(',') if s.strip()]
+        for eid in ids:
+            ev = Evidence.query.get(int(eid)) if eid else None
+            if ev:
+                assessment.conflicting_evidence.append(ev)
+
     db.session.commit()
     
     return jsonify({
